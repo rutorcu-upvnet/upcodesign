@@ -32,7 +32,7 @@ For a TCP server flow in Linux, the usual sequence is:
 ## Debugging Applications in Vitis
 
 Besides just running your application, you can also debug it step by step.
-This is done in exactly the same way as when running normally your application, but instead of clicking on *Run*, click on *Debug* and the debugging interface should appear, breaking at the start of the `main()` function.
+This is done in exactly the same way as when running normally your application, but instead of clicking on *Run* in the *Flow* view of Vitis Unified, click on *Debug* and the debugging interface should appear, breaking at the start of the `main()` function. The same target connection to `40.0.0.2` configured in Exercise 2 is used.
 
 > [!note]
 > You can put breakpoints by double-clicking on the lines of the editor, just like in any other editor.

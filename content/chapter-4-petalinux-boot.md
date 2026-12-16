@@ -2,7 +2,7 @@
 title: "4.2 Building Petalinux for Microblaze"
 ---
 
-In this section, we are going to build a custom Linux image using the Vivado XSA. The software that will be used are the Petalinux Tools 2024.1.
+In this section, we are going to build a custom Linux image using the Vivado XSA. The software that will be used are the Petalinux Tools 2025.2.
 
 <script src="./static/step-navigation.js"></script>
 <link rel="stylesheet" href="./static/step-navigation.css" />
@@ -16,14 +16,18 @@ In this section, we are going to build a custom Linux image using the Vivado XSA
 2. Open a terminal in Linux and run the script that configures the environment for Petalinux building commands.
 
 ```shell
-source /opt/petalinuxTools/2024/settings.sh
+source /opt/petalinuxTools/2025.2/settings.sh
 ```
 
 3. Create the Petalinux project. This project will be the center of all the changes made in the software for building the Linux platform and software that comes with it.
 
 ```shell
-petalinux-create -t project -n linux_mb_2024 --template microblaze
+petalinux-create project --template microblaze --name linux_mb_2025_2
+cd linux_mb_2025_2
 ```
+
+> [!note] New command syntax
+> Since PetaLinux 2024.x the commands use subcommands (`petalinux-create project`, `petalinux-create apps`, `petalinux-package boot`...). The old syntax with `-t project` is no longer used in this guide.
 
 > [!question] Question 8
 > What options are there for the template argument?
@@ -56,7 +60,7 @@ petalinux-config
 </div>
 
 <div class="step" data-step="3">
-<h2>Configure Linux Kernel and libxcrypt Fix</h2>
+<h2>Configure Linux Kernel</h2>
 
 7. There is one hardware added: the Ethernet link that requires additional drivers because there is a PHY chip in the board that negotiates the link. This is a Realtek chip that has their own set of drivers.
 Run the following command to enter into the kernel customization menu:
@@ -74,14 +78,6 @@ petalinux-config -c kernel
 ```
 
 ![alt text](img/kernelrealtek.png)
-
-9. Go to the following directory:
-`<petalinux-project-folder>/components/yocto/layers/poky/meta/recipes-core/libxcrypt`
-
-10. Open *libxcrypt.inc* and change the SRCREV variable to `"55ea777e8d567e5e86ffac917c28815ac54cc341"`
-
-> [!info]
-> This last step is made to fix a bug in one of the Yocto recipes used in Petalinux Tools 2024.1. What it does is to change the commit SHA where it downloads the source code from to compile the libxcrypt library. It basically updates the library from version 4.4.30 to the latest one, where this bug has already been fixed.
 </div>
 
 <div class="step" data-step="4">
@@ -89,19 +85,19 @@ petalinux-config -c kernel
 
 Let's analyze the boot flow. Petalinux will boot from the QSPI flash, using the bootflow that we saw in the slides. For that it will need several files and each one of them must be in a specific offset that we are configuring the Petalinux boot flow to find that file. To configure those offsets the following steps must be made:
 
-11. Go to the main Petalinux configuration screen:
+9. Go to the main Petalinux configuration screen:
 
 ```shell
 petalinux-config
 ```
 
-12. Navigate through the menu to the qspi offset section:
+10. Navigate through the menu to the qspi offset section:
 
 ```shell
  → Subsystem Hardware Settings → Flash Settings
 ```
 
-13. Configure the offset using the following options:
+11. Configure the offset using the following options:
 ![alt text](img/QSPIOffsets.png)
 
 > [!question] Question 9
@@ -117,13 +113,38 @@ petalinux-config
 </div>
 
 <div class="step" data-step="5">
+<h2>Configure the U-Boot Boot Script</h2>
+
+The second stage bootloader, U-Boot, uses a boot script (`boot.scr`) to know where the Linux image is stored and how to start it. In PetaLinux 2025.2 the default boot script settings must be adapted to our QSPI layout.
+
+12. Open the U-Boot configuration menu:
+
+```shell
+petalinux-config -c u-boot
+```
+
+13. Navigate to the boot script offset option:
+
+```
+→ MicroBlaze architecture → Boot script offset
+```
+
+14. Set it to `0x1F00000` and save the configuration.
+
+![U-Boot menuconfig, MicroBlaze architecture → Boot script offset set to 0x1F00000](img/2025_2_uboot_bootscript.png)
+
+> [!info]
+> When packaged, the boot script (`boot.scr`) is written in the QSPI flash at offset `0x1F00000`, after the kernel partition. U-Boot reads it from that offset at start-up and runs the commands inside it to load and boot the Linux image (`image.ub`). If both offsets do not match, U-Boot will not find the script and Linux will not boot.
+</div>
+
+<div class="step" data-step="6">
 <h2>Edit Device Tree for Realtek PHY</h2>
 
 Including a new driver means that we need to configure it. This is done through the device tree, as explained in the theory slides. For this lab session we are going to configure the Realtek PHY included in the Genesys 2:
 
-14. In the project folder, go to `project-spec/meta-user/recipes-bsp/device-tree/files`.
-15. Open the *system-user.dtsi* file.
-16. Add the following lines of text to the file:
+15. In the project folder, go to `project-spec/meta-user/recipes-bsp/device-tree/files`.
+16. Open the *system-user.dtsi* file.
+17. Add the following lines of text to the file:
 
 ```dts
 &axi_ethernet_0 {
@@ -146,7 +167,7 @@ Including a new driver means that we need to configure it. This is done through 
 > [!question] Question 11
 > Where can you get the information of what to write in the compatible and the reg property?
 
-17. Build just the device-tree to check for any Syntax Errors that might have been committed.
+18. Build just the device-tree to check for any Syntax Errors that might have been committed.
 
 ```shell
 petalinux-build -c device-tree
@@ -156,34 +177,47 @@ petalinux-build -c device-tree
 > The command in the previous step builds just the device-tree component, through the -c parameter.
 </div>
 
-<div class="step" data-step="6">
-<h2>Boot and Validate Petalinux</h2>
+<div class="step" data-step="7">
+<h2>Build and Package the Image</h2>
 
 The project is completely configured. Now let's build an image and flash it into the Genesys 2 board.
 
-18. The command for building Petalinux images is `petalinux-build`. It takes very long to run so we are going to use a prebuilt image.
-19. For completeness, there is another command, called `petalinux-package`, that takes all the outputs from the previous one and puts it inside an MCS (Memory Configuration System) file. This file is used to initialize the QSPI flash inside the Genesys 2 board with all the required files for booting Linux.
+19. The command for building Petalinux images is `petalinux-build`. It takes very long to run so we are going to use a prebuilt image.
+20. For completeness, there is another command, called `petalinux-package`, that takes all the outputs from the previous one and puts it inside an MCS (Memory Configuration System) file. This file is used to initialize the QSPI flash inside the Genesys 2 board with all the required files for booting Linux:
+
+```shell
+petalinux-package boot --fpga --u-boot --kernel --format MCS --force
+```
+
+The generated file is `images/linux/system.mcs`. It contains the bitstream with the bootloader (`download.bit`), U-Boot (`u-boot-s.bin`), the Linux image (`image.ub`) and the boot script (`boot.scr`), each one at its own offset in the flash.
 
 ![alt text](img/MCSForm.png)
 
 > [!question] Question 12
 > Open the MCS with a text editor. What do you find inside?
+</div>
 
-PONER AQUI TODAS LAS CAPTURAS
+<div class="step" data-step="8">
+<h2>Program the QSPI Flash</h2>
 
-20. Open Vivado 2024.1 and go to Hardware Manager.
-21. Click on Open Target -> Auto Connect.
+21. Open Vivado 2025.2 and go to Hardware Manager.
+22. Click on Open Target -> Auto Connect.
 ![alt text](img/Vivado_1.png)
-22. Right click on the FPGA device found (kcu7) and click on *Add Configuration Memory Device*.
+23. Right click on the FPGA device found (xc7k325t) and click on *Add Configuration Memory Device*.
 ![alt text](img/Vivado_2.png)
-23. In the window, select the correct memory device: *s25fl256xxxxxx0*.
+24. In the window, select the correct memory device: *s25fl256xxxxxx0*.
 ![alt text](img/Vivado_3.png)
-24. Click OK and say Yes to the message prompting you to program the memory device.
+25. Click OK and say Yes to the message prompting you to program the memory device.
 ![alt text](img/Vivado_4.png)
-25. Check the MCS option in the next window and add the boot.mcs boot file that you have to download from PoliformaT.
+26. Check the MCS option in the next window and add the prebuilt MCS file (`system.mcs`) that you have to download from PoliformaT.
 ![alt text](img/Vivado_5.png)
-26. Click OK and wait for the device to be programmed.
-27. Once programmed, open Putty and select the serial terminal with the following options:
+27. Click OK and wait for the device to be programmed.
+</div>
+
+<div class="step" data-step="9">
+<h2>Boot and Validate Petalinux</h2>
+
+28. Once programmed, open Putty and select the serial terminal with the following options:
 - Serial Line: COMx (check in Windows device manager)
 - Speed: 115200
 - Bits: 8
@@ -193,7 +227,11 @@ PONER AQUI TODAS LAS CAPTURAS
 
 ![alt text](img/SerialConfig.png)
 
-28. Turn off and back on the board and wait for Petalinux to boot.
+29. Turn off and back on the board and wait for Petalinux to boot.
+
+![Serial console: FS-BOOT loads U-Boot from the QSPI flash and U-Boot executes the boot script](img/2025_2_boot_console.png)
+
+The boot log shows the whole boot flow: first FS-BOOT (running from the BlockRAMs) loads U-Boot from the flash, then U-Boot executes the boot script, which loads and starts the Linux kernel. After the kernel messages, the login prompt appears.
 
 ### Running some commands in Petalinux
 
@@ -209,7 +247,7 @@ Once in the login prompt, enter the `petalinux` user and then write a new passwo
 <div class="navigation">
   <button id="prevBtn">Previous</button>
   <div class="step-indicator">
-    <span><span id="currentStep">1</span> of <span id="totalSteps">6</span></span>
+    <span><span id="currentStep">1</span> of <span id="totalSteps">9</span></span>
   </div>
   <button id="nextBtn">Next</button>
 </div>

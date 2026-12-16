@@ -26,3 +26,4 @@ Also, if time is on our side and the Fortune Goddess smiles upon us, we can also
 ## Exercise 4: [Knight Rider Lights](chapter-5-exercise-4.md)
 ## Exercise 5: [TCP Socket and Debugging](chapter-5-exercise-5.md)
 ## Exercise 6: [Add Your App to a Production Image](chapter-5-exercise-6.md)
+## Extra: [Linux Hello World in Vitis Classic](chapter-5-extra-vitis-classic.md)
