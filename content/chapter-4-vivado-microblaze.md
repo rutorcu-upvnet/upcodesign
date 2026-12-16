@@ -2,7 +2,7 @@
 title: "4.1 Microblaze Linux-compatible system in Vivado"
 ---
 
-For this section, only Vivado 2024.1 software is needed.
+For this section, only Vivado 2025.2 software is needed.
 
 <script src="./static/step-navigation.js"></script>
 <link rel="stylesheet" href="./static/step-navigation.css" />
